@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ZeldaWeb</AssemblyName>
+    <RootNamespace>ZeldaWeb</RootNamespace>
+    <Version>0.1.0</Version>
+    <Description>Lean web expression debugger for JRiver Media Center - reuses Zelda's MCWS client</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reuse the portable JRiver MCWS layer from the Zelda project as-is -->
+    <Compile Include="../Zelda/JRiver/IJRiverAPI.cs" Link="JRiver/IJRiverAPI.cs" />
+    <Compile Include="../Zelda/JRiver/MCWS.cs" Link="JRiver/MCWS.cs" />
+    <Compile Include="../Zelda/JRiver/JRField.cs" Link="JRiver/JRField.cs" />
+    <Compile Include="../Zelda/JRiver/JRFile.cs" Link="JRiver/JRFile.cs" />
+    <Compile Include="../Zelda/JRiver/JRPlaylist.cs" Link="JRiver/JRPlaylist.cs" />
+    <Compile Include="../Zelda/Util/Logger.cs" Link="Util/Logger.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Embed the UI so the published app is a true single file -->
+    <EmbeddedResource Include="wwwroot/index.html" LogicalName="index.html" />
+  </ItemGroup>
+
+</Project>

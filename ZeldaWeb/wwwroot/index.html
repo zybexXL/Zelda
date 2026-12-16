@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZeldaWeb - JRiver expression debugger</title>
+<style>
+  :root { --bg:#1e1f24; --panel:#282a31; --border:#3a3d46; --text:#d7dae0; --dim:#8a8f9c; --accent:#5b9dd9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { background:var(--panel); border-bottom:1px solid var(--border); padding:8px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  header input { background:var(--bg); border:1px solid var(--border); color:var(--text); padding:5px 8px; border-radius:4px; }
+  button { background:var(--accent); border:none; color:#fff; padding:6px 12px; border-radius:4px; cursor:pointer; }
+  button.secondary { background:var(--border); }
+  button:hover { filter:brightness(1.15); }
+  #status { margin-left:auto; color:var(--dim); font-size:0.9em; }
+  #status.ok { color:#7ec87e; }
+  main { flex:1; display:flex; min-height:0; }
+  #left { width:340px; min-width:240px; border-right:1px solid var(--border); display:flex; flex-direction:column; padding:8px; gap:8px; }
+  #left select, #left input { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:5px 8px; border-radius:4px; }
+  #filelist { flex:1; overflow-y:auto; border:1px solid var(--border); border-radius:4px; }
+  #filelist div { padding:4px 8px; cursor:pointer; font-size:0.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #filelist div:nth-child(odd) { background:rgba(255,255,255,0.03); }
+  #filelist div.sel { background:var(--accent); color:#fff; }
+  #right { flex:1; display:flex; flex-direction:column; padding:8px; gap:8px; min-width:0; }
+  #expr { flex:0 0 140px; width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:8px; font-family:consolas,monospace; font-size:14px; resize:vertical; }
+  #result { flex:1; overflow:auto; background:#fff; color:#000; border-radius:4px; padding:12px; }
+  #fields { max-height:180px; overflow-y:auto; border:1px solid var(--border); border-radius:4px; font-size:0.85em; }
+  #fields span { display:inline-block; padding:2px 6px; margin:2px; background:var(--bg); border:1px solid var(--border); border-radius:3px; cursor:pointer; }
+  #fields span:hover { border-color:var(--accent); }
+  .row { display:flex; gap:8px; align-items:center; }
+  .dim { color:var(--dim); font-size:0.85em; }
+</style>
+</head>
+<body>
+<header>
+  <input id="server" placeholder="Server (host:port)" size="22">
+  <input id="user" placeholder="User" size="10">
+  <input id="pass" type="password" placeholder="Password" size="10">
+  <button id="btnConnect">Connect</button>
+  <button id="btnDisconnect" class="secondary">Disconnect</button>
+  <span id="status">not connected</span>
+</header>
+<main>
+  <div id="left">
+    <div class="row">
+      <select id="playlists"><option value="">-- select playlist --</option></select>
+      <button id="btnPlaylists" class="secondary" title="Reload playlists">&#8635;</button>
+    </div>
+    <input id="search" placeholder="Filter files...">
+    <div id="filelist"></div>
+  </div>
+  <div id="right">
+    <textarea id="expr" placeholder="Expression, e.g. [Field[Name]] ([Year]) - or click a field name below"></textarea>
+    <div class="row">
+      <button id="btnResolve">Resolve</button>
+      <button id="btnFields" class="secondary">Show fields</button>
+      <span id="fileinfo" class="dim">no file selected</span>
+    </div>
+    <div id="fields" hidden></div>
+    <div id="result"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let currentKey = null, currentName = "";
+
+async function post(url, body) {
+  const r = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined });
+  return r.json();
+}
+async function get(url) { return (await fetch(url)).json(); }
+
+function setStatus(text, ok) { const s = $("status"); s.textContent = text; s.className = ok ? "ok" : ""; }
+
+$("btnConnect").onclick = async () => {
+  setStatus("connecting...", false);
+  const r = await post("/api/connect", { server:$("server").value, user:$("user").value, pass:$("pass").value });
+  if (!r.ok) { setStatus(r.error || "failed", false); return; }
+  setStatus(`connected: ${r.server || ""} ${r.version || ""} | ${r.library || ""}${r.readOnly ? " (read-only)" : ""}`, true);
+  loadPlaylists();
+};
+
+$("btnDisconnect").onclick = async () => { await post("/api/disconnect"); setStatus("not connected", false); };
+
+$("btnPlaylists").onclick = loadPlaylists;
+async function loadPlaylists() {
+  const r = await get("/api/playlists");
+  const sel = $("playlists");
+  sel.innerHTML = '<option value="">-- select playlist --</option>';
+  if (!r.ok) { setStatus(r.error || "failed", false); return; }
+  for (const p of r.playlists) {
+    const o = document.createElement("option");
+    o.value = p.id; o.textContent = `${p.name}${p.count > 0 ? " [" + p.count + "]" : ""}`;
+    sel.appendChild(o);
+  }
+}
+
+$("playlists").onchange = async () => {
+  const id = $("playlists").value;
+  $("filelist").innerHTML = "";
+  if (!id) return;
+  $("filelist").textContent = "loading...";
+  const r = await get("/api/files?playlist=" + id);
+  if (!r.ok) { $("filelist").textContent = r.error || "failed"; return; }
+  window._files = r.files;
+  renderFiles("");
+};
+
+function renderFiles(filter) {
+  const list = $("filelist");
+  list.innerHTML = "";
+  const f = filter.toLowerCase();
+  for (const file of (window._files || [])) {
+    if (f && !(file.name || "").toLowerCase().includes(f) && !(file.year || "").includes(f)) continue;
+    const div = document.createElement("div");
+    div.textContent = `${file.name || "(unnamed)"}${file.year ? " (" + file.year + ")" : ""}`;
+    div.title = `key=${file.key}`;
+    div.onclick = () => {
+      list.querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+      div.classList.add("sel");
+      currentKey = file.key; currentName = file.name;
+      $("fileinfo").textContent = `file #${file.key}: ${file.name}`;
+    };
+    list.appendChild(div);
+  }
+}
+$("search").oninput = e => renderFiles(e.target.value);
+
+$("btnResolve").onclick = async () => {
+  if (currentKey == null) { setStatus("select a file first", false); return; }
+  const r = await post("/api/resolve", { key: currentKey, expression: $("expr").value });
+  if (!r.ok) { setStatus(r.error || "failed", false); return; }
+  setStatus(`resolved for ${currentName}`, true);
+  $("result").innerHTML = r.html;
+};
+
+$("expr").addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") $("btnResolve").click();
+});
+
+$("btnFields").onclick = async () => {
+  const box = $("fields");
+  if (!box.hidden) { box.hidden = true; return; }
+  box.textContent = "loading..."; box.hidden = false;
+  const r = await get("/api/fields");
+  if (!r.ok) { box.textContent = r.error || "failed"; return; }
+  box.innerHTML = "";
+  for (const f of r.fields) {
+    const s = document.createElement("span");
+    s.textContent = f.display || f.name;
+    s.title = f.name + (f.calculated ? " [calculated]" : "");
+    s.onclick = () => {
+      const t = $("expr");
+      const ins = `[Field[${f.name}]]`;
+      t.setRangeText(ins, t.selectionStart, t.selectionEnd, "end");
+      t.focus();
+    };
+    box.appendChild(s);
+  }
+};
+</script>
+</body>
+</html>
