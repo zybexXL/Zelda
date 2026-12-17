@@ -15,16 +15,18 @@ object apiLock = new object();
 List<JRPlaylist> playlistCache = null;
 
 // Serve the embedded single-page UI
-static byte[] ReadEmbedded()
+static byte[] ReadEmbedded(string name)
 {
-    using var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("index.html");
+    using var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
     if (s == null) return Array.Empty<byte>();
     using var ms = new MemoryStream();
     s.CopyTo(ms);
     return ms.ToArray();
 }
-byte[] indexHtml = ReadEmbedded();
+byte[] indexHtml = ReadEmbedded("index.html");
+byte[] siteCss = ReadEmbedded("zeldaweb.css");
 app.MapGet("/", () => Results.Bytes(indexHtml, "text/html; charset=utf-8"));
+app.MapGet("/css/zeldaweb.css", () => Results.Bytes(siteCss, "text/css; charset=utf-8"));
 
 // ---- settings (subset of the Windows Preferences + server-side session state) ----
 

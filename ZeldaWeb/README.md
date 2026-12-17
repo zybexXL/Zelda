@@ -10,7 +10,7 @@ that runs anywhere .NET 8 runs (Windows, Linux, macOS) and is used from any
 browser on your network — handy when the MC server lives on a different
 machine than the one you're sitting at.
 
-> Status: prototype (v0.4.2). Single-user debug tool — there is no
+> Status: prototype (v0.4.3). Single-user debug tool — there is no
 > authentication on the web UI itself.
 
 ## Features
@@ -129,7 +129,8 @@ The tests cover the Windows-faithful edge cases: whole-line `##` comments only
 | `Program.cs` | Minimal API: connect/disconnect, fields, MC-field linking, function wiki, playlists, files, resolve, settings, image/icon serving |
 | `Settings.cs` | `WebSettings` + thread-safe `SettingsStore` (JSON persistence, unchanged-write skip) |
 | `UtilShim.cs` | The few `Util` helpers ZeldaWeb needs without the WinForms/Registry deps (`isSameExpression`, `StripComments`) |
-| `wwwroot/index.html` | The whole single-page UI (embedded into the binary at build time) |
+| `wwwroot/index.html` | The single-page UI: markup + behavior (embedded into the binary at build time) |
+| `wwwroot/css/zeldaweb.css` | All styles, including the dark-theme overrides (embedded, served at `/css/zeldaweb.css`) |
 | `tests/js-logic.test.js` | Node unit tests for the pure logic embedded in `index.html` (`node tests/js-logic.test.js`) |
 | `../Zelda/JRiver/*.cs` | Shared MCWS client, linked via the csproj (not copied) |
 | `../Zelda/ELanguage/ELConstants.cs`, `ELWiki.cs` | The function wiki data behind the insert-function dialog and help panel (no WinForms deps) |
@@ -151,3 +152,4 @@ The tests cover the Windows-faithful edge cases: whole-line `##` comments only
 | `GET /api/session` · `GET\|POST /api/settings` | Settings + session state |
 | `GET /api/img?src=<src>` | Image proxy: local files, `tooltip:` paths, MCWS URLs |
 | `GET /` | The UI (embedded) |
+| `GET /css/zeldaweb.css` | Styles (embedded) |
