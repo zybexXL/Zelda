@@ -50,6 +50,13 @@
   .tab.active { background:var(--panel); border-color:var(--accent); margin-bottom:-1px; padding-bottom:6px; }
   .tab.dragging { opacity:0.45; }
   .tab .rename { background:var(--bg); border:1px solid var(--accent); color:var(--text); font:inherit; width:90px; border-radius:3px; }
+  /* linked-tab saved-state marker, like the Windows owner-drawn tab headers
+     (ZeldaUI.cs:372 tabsLeft_DrawItem): green = linked + saved, red = linked +
+     changed but not saved. Dark theme gets lighter shades for contrast. */
+  .tab.link-saved { color:#008000; }
+  .tab.link-unsaved { color:#ff0000; }
+  html[data-theme="dark"] .tab.link-saved { color:#56d364; }
+  html[data-theme="dark"] .tab.link-unsaved { color:#ff7b72; }
   #tabAdd { border:none; background:none; color:var(--dim); font-size:1.25em; cursor:pointer; padding:2px 8px; }
   #tabAdd:hover { color:var(--text); }
 
@@ -556,7 +563,7 @@ function closeTab(id) {
   const i = tabs.findIndex(t => t.id === id);
   if (i < 0) return;
   const t = tabs[i];
-  if (t.linkedField && t.expr !== t.savedExpr &&
+  if (t.linkedField && !isSameExpr(t.expr, t.savedExpr) &&
       !confirm(`"${t.name}" has unsaved changes to the linked MC field.\nClose the tab anyway?`)) return;
   tabs.splice(i, 1);
   if (!tabs.length) { newTab(); return; }   // web version keeps at least one tab (the Windows one allows an empty strip)
@@ -569,7 +576,10 @@ function renderTabs() {
   box.innerHTML = "";
   for (const t of tabs) {
     const el = document.createElement("div");
-    el.className = "tab" + (t.id === activeId ? " active" : "");
+    // linked tabs carry the saved-state marker color (ZeldaUI.cs:372)
+    let cls = "tab" + (t.id === activeId ? " active" : "");
+    if (t.linkedField) cls += isSameExpr(t.expr, t.savedExpr) ? " link-saved" : " link-unsaved";
+    el.className = cls;
     el.draggable = true;
     el.dataset.tid = t.id;
     el.title = t.linkedField ? `linked to MC field: ${t.linkedField}` : t.name;
@@ -690,6 +700,20 @@ function stripComments(expr) {
   return expr;
 }
 function isUnsafeExpr(expr) { return /setField\(|shellRun\(/i.test(stripComments(expr)); }
+
+// port of Util.isSameExpression (Util/Util.cs:18) - the comparison ExpressionTab uses
+// for isSaved (ExpressionTab.cs:176): comments stripped, CRLF normalized, "[Field, 1]"
+// normalized to "[Field]" (the unformatted flag is not semantic), then trimmed compare.
+// Drives the green/red linked-tab marker and the unsaved-change confirmations.
+function isSameExpr(a, b) {
+  a = stripComments(a || "").replace(/\r\n/g, "\n");
+  b = stripComments(b || "").replace(/\r\n/g, "\n");
+  if (a.includes("1]") || b.includes("1]")) {
+    a = a.replace(/\[(.+?),\s?1]/g, "[$1]");
+    b = b.replace(/\[(.+?),\s?1]/g, "[$1]");
+  }
+  return a.trim() === b.trim();
+}
 
 // simple Zelda-expression tokenizer for the highlight overlay
 function highlightExpr(src) {
@@ -949,6 +973,17 @@ function updateToolbarState() {
     btnEls.btnAutorun.querySelector("img").src = "/api/icon/" + (paused ? "autoplayOFF32Red" : "autoplayON32Red");
   }
 
+  // keep the linked-tab marker in sync while typing - Windows does this via
+  // NeedsSavingChanged -> tabsLeft.Invalidate() (ExpressionTab.cs:175-179)
+  if (t && t.linkedField) {
+    const tel = $("tabs").querySelector('.tab[data-tid="' + t.id + '"]');
+    if (tel) {
+      const unsaved = !isSameExpr(t.expr, t.savedExpr);
+      tel.classList.toggle("link-unsaved", unsaved);
+      tel.classList.toggle("link-saved", !unsaved);
+    }
+  }
+
   // "modified!" - like ZeldaUI: (paused || autorun off) && there are unevaluated changes
   $("lblChanged").style.display = (!effectiveAuto() && t && t.expr !== t.resolvedExpr) ? "inline" : "none";
 }
@@ -1042,7 +1077,7 @@ async function saveField() {
 async function revertField() {
   const t = active();
   if (!t || !t.linkedField) return;
-  if (t.expr !== t.savedExpr && !confirm("Discard current changes and reload field expression from MC?")) return;
+  if (!isSameExpr(t.expr, t.savedExpr) && !confirm("Discard current changes and reload field expression from MC?")) return;
   const r = await get("/api/fieldexpr?name=" + encodeURIComponent(t.linkedField));
   if (!r.ok) { setStatus(r.error || "failed", false); return; }
   t.expr = r.expression ?? "";

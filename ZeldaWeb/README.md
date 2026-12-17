@@ -29,7 +29,11 @@ machine than the one you're sitting at.
   requires MC v32.0.18+): *Save* (Ctrl+S) writes the expression back to the
   field via `Library/CreateField` (with the same invalid-expression warning as
   the Windows app), *Revert* reloads it from MC. Linked tabs show a 🔗 and the
-  "modified!" label appears for unevaluated changes.
+  "modified!" label appears for unevaluated changes. Like the Windows
+  owner-drawn tab headers, linked tabs are colored by save state: **green**
+  when the expression matches what MC has, **red** when it was changed but not
+  saved yet (the comparison is a port of `Util.isSameExpression`, so comment
+  lines and the `[Field, 1]` unformatted flag don't count as changes).
 - **Toolbar** — the Windows `toolStrip1` ported item for item (same order,
   icons embedded from `Zelda/Resources`, same tooltips): new/link/save/revert,
   undo/redo (per-tab, Ctrl+Z / Ctrl+Y), insert field (searchable, optional
