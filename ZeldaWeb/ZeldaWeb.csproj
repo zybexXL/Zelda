@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ZeldaWeb</AssemblyName>
     <RootNamespace>ZeldaWeb</RootNamespace>
-    <Version>0.4.3</Version>
+    <Version>0.4.4</Version>
     <Description>Lean web expression debugger for JRiver Media Center - reuses Zelda's MCWS client</Description>
   </PropertyGroup>
 
@@ -27,6 +27,7 @@
     <!-- Embed the UI so the published app is a true single file -->
     <EmbeddedResource Include="wwwroot/index.html" LogicalName="index.html" />
     <EmbeddedResource Include="wwwroot/css/zeldaweb.css" LogicalName="zeldaweb.css" />
+    <EmbeddedResource Include="wwwroot/js/zeldaweb.js" LogicalName="zeldaweb.js" />
     <!-- Toolbar icons, shared with the Windows version (served via /api/icon/<name>) -->
     <EmbeddedResource Include="../Zelda/Resources/*.png" LogicalName="icons/%(Filename)%(Extension)" />
   </ItemGroup>

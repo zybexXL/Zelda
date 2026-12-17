@@ -1,8 +1,8 @@
-// Unit tests for the pure expression logic embedded in wwwroot/index.html.
+// Unit tests for the pure expression logic in wwwroot/js/zeldaweb.js.
 //
 //   node tests/js-logic.test.js
 //
-// The functions under test are extracted from the shipped HTML by brace
+// The functions under test are extracted from the shipped script by brace
 // matching, so the tests always run against the real code, not a copy.
 // Only DOM-free pure functions can be tested this way; anything touching
 // the editor or the API is verified manually (see README "Build & run").
@@ -10,8 +10,8 @@
 const fs = require("fs");
 const path = require("path");
 
-const html = fs.readFileSync(
-  path.join(__dirname, "..", "wwwroot", "index.html"),
+const src = fs.readFileSync(
+  path.join(__dirname, "..", "wwwroot", "js", "zeldaweb.js"),
   "utf8"
 );
 
@@ -19,15 +19,15 @@ const html = fs.readFileSync(
 // functions tested here because none of them contain { or } inside string
 // or regex literals.
 function extractFn(name) {
-  const start = html.indexOf("function " + name + "(");
-  if (start < 0) throw new Error("function " + name + " not found in index.html");
-  let i = html.indexOf("{", start);
+  const start = src.indexOf("function " + name + "(");
+  if (start < 0) throw new Error("function " + name + " not found in zeldaweb.js");
+  let i = src.indexOf("{", start);
   let depth = 0;
-  for (; i < html.length; i++) {
-    if (html[i] === "{") depth++;
-    else if (html[i] === "}") {
+  for (; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}") {
       depth--;
-      if (depth === 0) return html.slice(start, i + 1);
+      if (depth === 0) return src.slice(start, i + 1);
     }
   }
   throw new Error("unbalanced braces in function " + name);

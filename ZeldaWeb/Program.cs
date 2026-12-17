@@ -25,8 +25,10 @@ static byte[] ReadEmbedded(string name)
 }
 byte[] indexHtml = ReadEmbedded("index.html");
 byte[] siteCss = ReadEmbedded("zeldaweb.css");
+byte[] siteJs = ReadEmbedded("zeldaweb.js");
 app.MapGet("/", () => Results.Bytes(indexHtml, "text/html; charset=utf-8"));
 app.MapGet("/css/zeldaweb.css", () => Results.Bytes(siteCss, "text/css; charset=utf-8"));
+app.MapGet("/js/zeldaweb.js", () => Results.Bytes(siteJs, "application/javascript; charset=utf-8"));
 
 // ---- settings (subset of the Windows Preferences + server-side session state) ----
 
