@@ -39,7 +39,10 @@
   #filelist div.sel { background:var(--accent); color:#fff; }
   #right { flex:1; display:flex; flex-direction:column; padding:8px; gap:8px; min-width:0; }
   /* expression editor: transparent textarea over a highlighted <pre> (the "skin") */
-  #editorWrap { position:relative; flex:0 0 140px; min-height:70px; resize:vertical; overflow:hidden; }
+  #editorWrap { position:relative; flex:0 0 auto; height:140px; min-height:70px; overflow:hidden; }
+  #editorGrip { flex:0 0 auto; height:10px; margin:-2px 0; cursor:ns-resize; display:flex; align-items:center; justify-content:center; touch-action:none; }
+  #editorGrip::before { content:""; width:56px; height:4px; border-radius:2px; background:var(--border); }
+  #editorGrip:hover::before, #editorGrip.active::before { background:var(--accent); }
   #editorWrap pre, #editorWrap textarea {
     position:absolute; inset:0; margin:0; padding:8px; box-sizing:border-box;
     font:14px/1.45 consolas,"Courier New",monospace; letter-spacing:0;
@@ -96,6 +99,7 @@
       <pre id="exprHl" aria-hidden="true"></pre>
       <textarea id="expr" placeholder="Expression, e.g. [Field[Name]] ([Year]) - or click a field name below" spellcheck="false"></textarea>
     </div>
+    <div id="editorGrip" title="Drag to resize the expression editor (double-click to reset)"></div>
     <div class="row">
       <button id="btnResolve">Resolve</button>
       <button id="btnFields" class="secondary">Show fields</button>
@@ -346,6 +350,30 @@ function syncHighlight() {
   $("exprHl").scrollTop = t.scrollTop;
 }
 $("expr").addEventListener("scroll", () => { $("exprHl").scrollTop = $("expr").scrollTop; });
+// Expression editor splitter: drag the grip below the editor to resize, double-click resets.
+// (Native CSS resize is unusable here: flex-basis overrides the resized height in a column
+//  flex container, and the UA handle is hidden behind the absolutely-positioned layers.)
+(function () {
+  const grip = $("editorGrip"), wrap = $("editorWrap"), MIN_H = 70;
+  const maxH = () => Math.max(MIN_H, window.innerHeight - 220);
+  grip.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add("active");
+    const startY = e.clientY, startH = wrap.getBoundingClientRect().height;
+    const move = ev => { wrap.style.height = Math.min(maxH(), Math.max(MIN_H, startH + ev.clientY - startY)) + "px"; };
+    const up = () => {
+      grip.classList.remove("active");
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  });
+  grip.addEventListener("dblclick", () => { wrap.style.height = ""; });
+})();
 function scheduleAutoEvaluate() {
   if (!settings.AutoEvaluate) return;
   clearTimeout(evalTimer);
