@@ -5,7 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ZeldaWeb - JRiver expression debugger</title>
 <style>
-  :root { --bg:#1e1f24; --panel:#282a31; --border:#3a3d46; --text:#d7dae0; --dim:#8a8f9c; --accent:#5b9dd9; }
+  /* Dark palette, derived from Constants.DarkSkin (Zelda/Settings) */
+  :root, html[data-theme="dark"] {
+    --bg:#1e1f24; --panel:#282a31; --border:#3a3d46; --text:#d7dae0; --dim:#8a8f9c; --accent:#5b9dd9;
+    --row-alt:rgba(255,255,255,0.03);
+    --editor-back:#1E1E1E; --editor-text:#F0F0F0;   /* EditorBack / ExpressionText */
+    --result-back:#242424; --result-text:#F5F5F5;   /* RenderBack / RenderText */
+    --tk-field:#32CD32; --tk-func:#00BFFF; --tk-num:#D27B53; --tk-math:#00FFFF;  /* LimeGreen / DeepSkyBlue / #D27B53 / Cyan */
+  }
+  /* Light palette, derived from Constants.LightSkin */
+  html[data-theme="light"] {
+    --bg:#f0f0f0; --panel:#ffffff; --border:#c9ccd4; --text:#1e1f24; --dim:#6d6d6d; --accent:#2f6fa8;
+    --row-alt:rgba(0,0,0,0.045);
+    --editor-back:#FFFFFF; --editor-text:#000000;   /* EditorBack / ExpressionText */
+    --result-back:#252525; --result-text:#FFFFFF;   /* RenderBack / RenderText (dark in both Windows skins) */
+    --tk-field:#008000; --tk-func:#0000FF; --tk-num:#A52A2A; --tk-math:#008B8B;  /* Green / Blue / Brown / DarkCyan */
+  }
   * { box-sizing: border-box; }
   body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
   header { background:var(--panel); border-bottom:1px solid var(--border); padding:8px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
@@ -20,16 +35,41 @@
   #left select, #left input { width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:5px 8px; border-radius:4px; }
   #filelist { flex:1; overflow-y:auto; border:1px solid var(--border); border-radius:4px; }
   #filelist div { padding:4px 8px; cursor:pointer; font-size:0.9em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #filelist div:nth-child(odd) { background:rgba(255,255,255,0.03); }
+  #filelist div:nth-child(odd) { background:var(--row-alt); }
   #filelist div.sel { background:var(--accent); color:#fff; }
   #right { flex:1; display:flex; flex-direction:column; padding:8px; gap:8px; min-width:0; }
-  #expr { flex:0 0 140px; width:100%; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:8px; font-family:consolas,monospace; font-size:14px; resize:vertical; }
-  #result { flex:1; overflow:auto; background:#fff; color:#000; border-radius:4px; padding:12px; }
+  /* expression editor: transparent textarea over a highlighted <pre> (the "skin") */
+  #editorWrap { position:relative; flex:0 0 140px; min-height:70px; resize:vertical; overflow:hidden; }
+  #editorWrap pre, #editorWrap textarea {
+    position:absolute; inset:0; margin:0; padding:8px; box-sizing:border-box;
+    font:14px/1.45 consolas,"Courier New",monospace; letter-spacing:0;
+    white-space:pre-wrap; word-wrap:break-word; overflow-wrap:break-word;
+    border:1px solid var(--border); border-radius:4px;
+  }
+  #editorWrap pre { background:var(--editor-back); color:var(--editor-text); overflow:hidden; pointer-events:none; }
+  #editorWrap textarea { background:transparent; color:transparent; caret-color:var(--editor-text); resize:none; border-color:transparent; }
+  #editorWrap textarea:focus { border-color:var(--accent); outline:none; }
+  #editorWrap textarea::placeholder { color:var(--dim); }
+  .tk-field { color:var(--tk-field); } .tk-func { color:var(--tk-func); }
+  .tk-num { color:var(--tk-num); } .tk-math { color:var(--tk-math); }
+  #result { flex:1; overflow:auto; background:var(--result-back); color:var(--result-text); border-radius:4px; padding:12px; }
   #fields { max-height:180px; overflow-y:auto; border:1px solid var(--border); border-radius:4px; font-size:0.85em; }
   #fields span { display:inline-block; padding:2px 6px; margin:2px; background:var(--bg); border:1px solid var(--border); border-radius:3px; cursor:pointer; }
   #fields span:hover { border-color:var(--accent); }
   .row { display:flex; gap:8px; align-items:center; }
   .dim { color:var(--dim); font-size:0.85em; }
+
+  /* settings modal */
+  #overlay { position:fixed; inset:0; background:rgba(0,0,0,0.55); display:none; align-items:center; justify-content:center; z-index:10; }
+  #overlay.show { display:flex; }
+  #dlg { background:var(--panel); border:1px solid var(--border); border-radius:8px; width:560px; max-width:95vw; max-height:90vh; overflow-y:auto; padding:16px; }
+  #dlg h2 { margin:0 0 12px; font-size:1.1em; }
+  #dlg fieldset { border:1px solid var(--border); border-radius:6px; margin:0 0 12px; padding:10px 12px; }
+  #dlg legend { color:var(--accent); font-size:0.9em; padding:0 6px; }
+  #dlg label { display:flex; gap:8px; align-items:center; margin:6px 0; font-size:0.92em; }
+  #dlg input[type=text] { flex:1; background:var(--bg); border:1px solid var(--border); color:var(--text); padding:4px 8px; border-radius:4px; }
+  #dlg .hint { color:var(--dim); font-size:0.8em; margin:4px 0 0; }
+  #dlg .actions { display:flex; gap:8px; justify-content:flex-end; }
 </style>
 </head>
 <body>
@@ -39,6 +79,7 @@
   <input id="pass" type="password" placeholder="Password" size="10">
   <button id="btnConnect">Connect</button>
   <button id="btnDisconnect" class="secondary">Disconnect</button>
+  <button id="btnSettings" class="secondary" title="Preferences">&#9881; Settings</button>
   <span id="status">not connected</span>
 </header>
 <main>
@@ -51,7 +92,10 @@
     <div id="filelist"></div>
   </div>
   <div id="right">
-    <textarea id="expr" placeholder="Expression, e.g. [Field[Name]] ([Year]) - or click a field name below"></textarea>
+    <div id="editorWrap">
+      <pre id="exprHl" aria-hidden="true"></pre>
+      <textarea id="expr" placeholder="Expression, e.g. [Field[Name]] ([Year]) - or click a field name below" spellcheck="false"></textarea>
+    </div>
     <div class="row">
       <button id="btnResolve">Resolve</button>
       <button id="btnFields" class="secondary">Show fields</button>
@@ -61,9 +105,47 @@
     <div id="result"></div>
   </div>
 </main>
+
+<div id="overlay">
+  <div id="dlg">
+    <h2>Preferences</h2>
+    <fieldset>
+      <legend>Theme</legend>
+      <label><input type="radio" name="setTheme" value="Auto"> Auto (follow OS)</label>
+      <label><input type="radio" name="setTheme" value="Light"> Light</label>
+      <label><input type="radio" name="setTheme" value="Dark"> Dark</label>
+      <div class="hint">Colors follow the Windows version's Light/Dark skins (Constants.cs). Custom skin-file editing is not available here.</div>
+    </fieldset>
+    <fieldset>
+      <legend>Application</legend>
+      <label><input type="checkbox" id="setFastStart"> Fast start (skip playlist file counts)</label>
+      <label>Tooltip folder: <input type="text" id="setTooltipDir" placeholder="folder for tooltip: image sources"></label>
+      <label><input type="checkbox" id="setApiTime"> Show API call times</label>
+      <label><input type="checkbox" id="setSaveExpr"> Auto-save expression (server-side)</label>
+      <label><input type="checkbox" id="setReloadPl"> Reload last playlist on startup</label>
+      <label>Playlist filter: <input type="text" id="setPlFilter" placeholder="e.g. HELPERS\TAG MUSIC"></label>
+      <div class="hint">Semicolon-separated terms on the playlist path+name (case-insensitive): a playlist must match at least one plain term; terms starting with "!" exclude. E.g. <code>HELPERS\TAG MUSIC;HELPERS\TAG MOVIES;!2024</code></div>
+    </fieldset>
+    <fieldset>
+      <legend>Editor</legend>
+      <label><input type="checkbox" id="setAutoEval"> Auto-evaluate while typing</label>
+      <label>Evaluation delay: <input type="range" id="setDelay" min="100" max="3000" step="100"> <span id="setDelayLbl">500 ms</span></label>
+      <label><input type="checkbox" id="setTabs"> Insert spaces instead of Tab</label>
+      <div class="hint">Not available in the web version: tooltip folder, multi-tab rows, wrap indent, line numbers, safe mode.</div>
+    </fieldset>
+    <div class="actions">
+      <button id="btnCancelSettings" class="secondary">Cancel</button>
+      <button id="btnSaveSettings">SAVE</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 let currentKey = null, currentName = "";
+let settings = { Theme:"Auto", FastStart:false, ShowAPICallTime:true, SaveExpressions:true, ReloadPlaylist:true, PlaylistFilter:null, AutoEvaluate:false, EvaluateDelay:500, ReplaceTabs:true };
+let playlistsCache = [];
+let pickEpoch = 0; // bumped on every user selection; guards the auto-restore race
 
 async function post(url, body) {
   const r = await fetch(url, { method:"POST", headers:{"Content-Type":"application/json"}, body: body ? JSON.stringify(body) : undefined });
@@ -73,6 +155,72 @@ async function get(url) { return (await fetch(url)).json(); }
 
 function setStatus(text, ok) { const s = $("status"); s.textContent = text; s.className = ok ? "ok" : ""; }
 
+// server sends camelCase; normalize to the PascalCase shape used throughout this script
+function fromServer(s) {
+  return {
+    Theme: s.theme ?? "Auto",
+    FastStart: s.fastStart ?? false,
+    TooltipDir: s.tooltipDir ?? "",
+    ShowAPICallTime: s.showAPICallTime,
+    SaveExpressions: s.saveExpressions,
+    ReloadPlaylist: s.reloadPlaylist,
+    PlaylistFilter: s.playlistFilter ?? null,
+    AutoEvaluate: s.autoEvaluate,
+    EvaluateDelay: s.evaluateDelay ?? 500,
+    ReplaceTabs: s.replaceTabs,
+    LastExpression: s.lastExpression ?? null,
+    LastPlaylistId: s.lastPlaylistId ?? 0
+  };
+}
+
+// ---------- settings ----------
+$("btnSettings").onclick = () => { openSettings(); };
+function openSettings() {
+  const th = settings.Theme || "Auto";
+  document.querySelectorAll('input[name=setTheme]').forEach(r => r.checked = (r.value === th));
+  $("setFastStart").checked = settings.FastStart;
+  $("setTooltipDir").value = settings.TooltipDir || "";
+  $("setApiTime").checked = settings.ShowAPICallTime;
+  $("setSaveExpr").checked = settings.SaveExpressions;
+  $("setReloadPl").checked = settings.ReloadPlaylist;
+  $("setPlFilter").value = settings.PlaylistFilter || "";
+  $("setAutoEval").checked = settings.AutoEvaluate;
+  $("setDelay").value = settings.EvaluateDelay;
+  $("setDelayLbl").textContent = settings.EvaluateDelay + " ms";
+  $("setTabs").checked = settings.ReplaceTabs;
+  $("overlay").classList.add("show");
+}
+$("setDelay").oninput = e => $("setDelayLbl").textContent = e.target.value + " ms";
+$("btnCancelSettings").onclick = () => $("overlay").classList.remove("show");
+$("btnSaveSettings").onclick = async () => {
+  const updated = {
+    Theme: (document.querySelector('input[name=setTheme]:checked') || {}).value || settings.Theme,
+    FastStart: $("setFastStart").checked,
+    TooltipDir: $("setTooltipDir").value.trim(),
+    ShowAPICallTime: $("setApiTime").checked,
+    SaveExpressions: $("setSaveExpr").checked,
+    ReloadPlaylist: $("setReloadPl").checked,
+    PlaylistFilter: $("setPlFilter").value.trim() || null,
+    AutoEvaluate: $("setAutoEval").checked,
+    EvaluateDelay: parseInt($("setDelay").value, 10),
+    ReplaceTabs: $("setTabs").checked,
+    LastExpression: settings.LastExpression,
+    LastPlaylistId: settings.LastPlaylistId
+  };
+  const r = await post("/api/settings", updated);
+  if (r.ok) {
+    const fastChanged = settings.FastStart !== updated.FastStart;
+    settings = fromServer(r.settings);
+    $("overlay").classList.remove("show");
+    applyTheme();
+    renderPlaylists();
+    if (fastChanged && playlistsCache.length) loadPlaylists();   // counts changed - refetch
+    setStatus("settings saved", true);
+  } else setStatus(r.error || "failed to save settings", false);
+};
+$("overlay").onclick = e => { if (e.target === $("overlay")) $("overlay").classList.remove("show"); };
+
+// ---------- connection ----------
 $("btnConnect").onclick = async () => {
   setStatus("connecting...", false);
   const r = await post("/api/connect", { server:$("server").value, user:$("user").value, pass:$("pass").value });
@@ -83,29 +231,69 @@ $("btnConnect").onclick = async () => {
 
 $("btnDisconnect").onclick = async () => { await post("/api/disconnect"); setStatus("not connected", false); };
 
+// ---------- playlists ----------
 $("btnPlaylists").onclick = loadPlaylists;
 async function loadPlaylists() {
+  const epochAtStart = pickEpoch; // don't stomp a selection the user makes while we fetch
   const r = await get("/api/playlists");
-  const sel = $("playlists");
-  sel.innerHTML = '<option value="">-- select playlist --</option>';
   if (!r.ok) { setStatus(r.error || "failed", false); return; }
-  for (const p of r.playlists) {
-    const o = document.createElement("option");
-    o.value = p.id; o.textContent = `${p.name}${p.count > 0 ? " [" + p.count + "]" : ""}`;
-    sel.appendChild(o);
+  playlistsCache = r.playlists;
+  renderPlaylists();
+  // "Reload last playlist on startup" - only if the user hasn't picked one in the meantime
+  if (settings.ReloadPlaylist && settings.LastPlaylistId && epochAtStart === pickEpoch) {
+    const exists = playlistsCache.some(p => p.id === settings.LastPlaylistId);
+    if (exists) {
+      $("playlists").value = String(settings.LastPlaylistId);
+      loadFiles(settings.LastPlaylistId);
+    }
   }
 }
 
-$("playlists").onchange = async () => {
-  const id = $("playlists").value;
+// port of JRiverAPI.getPlaylists() filter semantics (Zelda/JRiver/JRiverAPI.cs):
+// semicolon-separated list; plain terms are OR'd includes, "!"-prefixed terms are excludes;
+// matching is case-insensitive substring on the playlist FullName (path + name)
+function playlistPassesFilter(p, filter) {
+  if (!filter) return true;
+  const terms = filter.split(";").map(t => t.trim()).filter(t => t.length > 0);
+  if (terms.length === 0) return true;
+  const full = (p.fullName || p.name || "").toLowerCase();
+  const includes = [], excludes = [];
+  for (const t of terms) (t.startsWith("!") ? excludes : includes).push(t.startsWith("!") ? t.slice(1).trim().toLowerCase() : t.toLowerCase());
+  if (includes.length && !includes.some(t => full.includes(t))) return false;   // must match at least one include
+  if (excludes.some(t => full.includes(t))) return false;                        // must match no exclude
+  return true;
+}
+
+function renderPlaylists() {
+  const sel = $("playlists");
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">-- select playlist --</option>';
+  for (const p of playlistsCache) {
+    if (!playlistPassesFilter(p, settings.PlaylistFilter)) continue;
+    const o = document.createElement("option");
+    o.value = p.id; o.textContent = `${p.fullName || p.name}${p.count > 0 ? " [" + p.count + "]" : ""}`;
+    sel.appendChild(o);
+  }
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+$("playlists").onchange = () => {
+  pickEpoch++;
+  const id = parseInt($("playlists").value, 10);
+  if (id) loadFiles(id); else { window._files = []; $("filelist").innerHTML = ""; }
+};
+
+let loadFilesSeq = 0;
+async function loadFiles(id) {
+  const seq = ++loadFilesSeq;
   $("filelist").innerHTML = "";
-  if (!id) return;
   $("filelist").textContent = "loading...";
   const r = await get("/api/files?playlist=" + id);
+  if (seq !== loadFilesSeq) return; // a newer selection won; drop the stale response
   if (!r.ok) { $("filelist").textContent = r.error || "failed"; return; }
   window._files = r.files;
   renderFiles("");
-};
+}
 
 function renderFiles(filter) {
   const list = $("filelist");
@@ -127,18 +315,87 @@ function renderFiles(filter) {
 }
 $("search").oninput = e => renderFiles(e.target.value);
 
-$("btnResolve").onclick = async () => {
-  if (currentKey == null) { setStatus("select a file first", false); return; }
+// ---------- theme (mirrors SkinTheme: Auto follows prefers-color-scheme) ----------
+const mqlDark = window.matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const t = settings.Theme || "Auto";
+  const dark = (t === "Dark") || (t === "Auto" && mqlDark.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+mqlDark.addEventListener("change", () => { if ((settings.Theme || "Auto") === "Auto") applyTheme(); });
+
+// ---------- expression / resolve ----------
+let evalTimer = null;
+
+// simple Zelda-expression tokenizer for the highlight overlay
+function escHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function highlightExpr(src) {
+  const re = /(\[(?:[^\[\]]|\[[^\[\]]*\])*\])|(\b\d+(?:\.\d+)?\b)|([A-Za-z_]\w*(?=\s*\())|([+\-*/^%<>=&|!~])/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(src))) {
+    out += escHtml(src.slice(last, m.index));
+    const cls = m[1] ? "tk-field" : m[2] ? "tk-num" : m[3] ? "tk-func" : "tk-math";
+    out += '<span class="' + cls + '">' + escHtml(m[0]) + "</span>";
+    last = re.lastIndex;
+  }
+  return out + escHtml(src.slice(last));
+}
+function syncHighlight() {
+  const t = $("expr");
+  $("exprHl").innerHTML = highlightExpr(t.value) + "\n";   // trailing newline keeps heights in sync
+  $("exprHl").scrollTop = t.scrollTop;
+}
+$("expr").addEventListener("scroll", () => { $("exprHl").scrollTop = $("expr").scrollTop; });
+function scheduleAutoEvaluate() {
+  if (!settings.AutoEvaluate) return;
+  clearTimeout(evalTimer);
+  evalTimer = setTimeout(resolve, settings.EvaluateDelay);
+}
+
+async function resolve() {
+  if (currentKey == null) return;
   const r = await post("/api/resolve", { key: currentKey, expression: $("expr").value });
   if (!r.ok) { setStatus(r.error || "failed", false); return; }
-  setStatus(`resolved for ${currentName}`, true);
-  $("result").innerHTML = r.html;
-};
+  setStatus(`resolved for ${currentName}${r.ms != null ? ` (${r.ms} ms)` : ""}`, true);
+  $("result").innerHTML = rewriteImgs(r.html);
+}
+
+// Rewrite <img src> to go through the server's /api/img proxy: local file paths and
+// MCWS URLs (which need Basic auth) aren't loadable directly from the browser.
+// Also normalizes Zelda's size="WxH" syntax the way the Windows fixImg()/ELImg does.
+function rewriteImgs(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  tpl.content.querySelectorAll("img").forEach(img => {
+    const size = img.getAttribute("size");
+    if (size != null) {
+      const m = /^\s*(\d+)\s*x\s*(\d+)\s*$/i.exec(size);
+      if (m) { img.setAttribute("width", m[1]); img.setAttribute("height", m[2]); }
+      img.removeAttribute("size");
+    }
+    const src = img.getAttribute("src");
+    if (!src) return;
+    if (/^https?:\/\//i.test(src) && !/\/MCWS\//i.test(src)) return; // public URL: let the browser fetch it directly
+    img.setAttribute("src", "/api/img?src=" + encodeURIComponent(src));
+  });
+  return tpl.innerHTML;
+}
+
+$("btnResolve").onclick = resolve;
 
 $("expr").addEventListener("keydown", e => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") $("btnResolve").click();
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); resolve(); return; }
+  if (settings.ReplaceTabs && e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    const t = e.target;
+    t.setRangeText("    ", t.selectionStart, t.selectionEnd, "end");
+    syncHighlight();
+    scheduleAutoEvaluate();
+  }
 });
+$("expr").addEventListener("input", () => { syncHighlight(); scheduleAutoEvaluate(); });
 
+// ---------- fields ----------
 $("btnFields").onclick = async () => {
   const box = $("fields");
   if (!box.hidden) { box.hidden = true; return; }
@@ -155,10 +412,24 @@ $("btnFields").onclick = async () => {
       const ins = `[Field[${f.name}]]`;
       t.setRangeText(ins, t.selectionStart, t.selectionEnd, "end");
       t.focus();
+      syncHighlight();
+      scheduleAutoEvaluate();
     };
     box.appendChild(s);
   }
 };
+
+// ---------- init: load settings + remembered session ----------
+(async () => {
+  const r = await get("/api/session");
+  if (r.ok) {
+    settings = fromServer(r.settings);
+    if (settings.LastExpression) $("expr").value = settings.LastExpression;
+  }
+  applyTheme();
+  syncHighlight();
+  // try to auto-reconnect with remembered server? (none stored yet) - user connects, then playlists auto-restore
+})();
 </script>
 </body>
 </html>

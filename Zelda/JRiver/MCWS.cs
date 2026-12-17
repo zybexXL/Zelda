@@ -139,6 +139,39 @@ namespace Zelda
             }
         }
 
+        // Count files in a single playlist (used by ZeldaWeb to fetch counts in parallel;
+        // GetPlaylists() above counts sequentially, which is slow with many playlists)
+        public int GetPlaylistFileCount(int playlistId)
+        {
+            if (HttpGet($"Playlist/Files?playlist={playlistId}&action=json&fields=key", out string keyList) == 200)
+                return Regex.Matches(keyList, "Key", RegexOptions.IgnoreCase).Count;
+            return -1;
+        }
+
+        // Binary GET (images etc.) - the text HttpGet above CESU8-decodes the body,
+        // which would corrupt image bytes, so images need their own path.
+        public byte[] HttpGetBinary(string url, out string contentType)
+        {
+            contentType = null;
+            try
+            {
+                using (HttpResponseMessage response = http.GetAsync(url).Result)
+                {
+                    status = (int)response.StatusCode;
+                    if (!response.IsSuccessStatusCode) return null;
+                    contentType = response.Content.Headers.ContentType?.MediaType;
+                    return response.Content.ReadAsByteArrayAsync().Result;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (debug)
+                    Console.WriteLine($"  HTTP Exception: {ex.Message} :: {ex.InnerException?.Message}");
+                status = 0;
+                return null;
+            }
+        }
+
         public IEnumerable<JRFile> GetPlaylistFiles(JRPlaylist playlist, List<string> fields = null, string filter = null)
         {
             if (fields == null) fields = new List<string>();
