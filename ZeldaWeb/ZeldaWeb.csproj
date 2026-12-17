@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ZeldaWeb</AssemblyName>
     <RootNamespace>ZeldaWeb</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.3.1</Version>
     <Description>Lean web expression debugger for JRiver Media Center - reuses Zelda's MCWS client</Description>
   </PropertyGroup>
 

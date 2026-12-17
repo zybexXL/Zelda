@@ -47,7 +47,11 @@ machine than the one you're sitting at.
   authenticated connection. Zelda's `size="WxH"` syntax is normalized to
   `width`/`height`.
 - **Themes** — Auto / Light / Dark, with the same palettes as the Windows
-  app's skins; *Auto* follows the OS `prefers-color-scheme`.
+  app's skins; *Auto* follows the OS `prefers-color-scheme`. In dark mode the
+  toolbar icons that are dark glyphs (black or `#2A2B2C`, plus the dark-red
+  font and dark-blue function icons) are remapped with per-icon CSS filters so
+  they stay visible on the dark panel — the Windows app keeps a light toolbar
+  background, so it never needs this.
 - **Settings that follow you** — preferences are stored server-side
   (`zeldaweb-settings.json` next to the executable), so they apply no matter
   which machine you browse from. The last expression and playlist can be

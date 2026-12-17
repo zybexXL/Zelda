@@ -61,6 +61,29 @@
   #toolbar button.tbtn.on { background:var(--accent); }
   #toolbar button.tbtn:disabled { opacity:0.35; cursor:default; }
   #toolbar .tsep { width:1px; height:22px; background:var(--border); margin:0 5px; flex:0 0 auto; }
+  /* Dark-mode icon adaptation. The stock toolbar PNGs are dark glyphs — the Windows app
+     keeps a light toolbar background so it never hits this, but here the toolbar sits on
+     the dark panel. Filters below were chosen from a measured luminance probe of each PNG:
+       #000000  Bold32d, Underline32, Italic32b, rename_32_clear, text_wrap_32, Pilcrow32
+       #2A2B2C  undo / redo / zoom in / zoom out  -> invert(1) gives light grey #D5D4D3
+       #0000FF  Function32 (luminance 29 — darker than the panel) -> invert to cyan,
+                matching the blue of function tokens in the syntax highlighter
+       #008000  Field32 -> brighten, matching the green of field tokens
+       #800000  Font32b -> flat light-grey silhouette (brightness(0) drops the red, like
+                the other formatting glyphs in this group) */
+  html[data-theme="dark"] #btnBold img,
+  html[data-theme="dark"] #btnItalic img,
+  html[data-theme="dark"] #btnUnderline img,
+  html[data-theme="dark"] #btnRename img,
+  html[data-theme="dark"] #btnWrap img,
+  html[data-theme="dark"] #btnWhitespace img,
+  html[data-theme="dark"] #btnUndo img,
+  html[data-theme="dark"] #btnRedo img,
+  html[data-theme="dark"] #btnZoomUp img,
+  html[data-theme="dark"] #btnZoomDown img,
+  html[data-theme="dark"] #btnInsertFunction img { filter: invert(1); }
+  html[data-theme="dark"] #btnFont img { filter: brightness(0) invert(0.85); }
+  html[data-theme="dark"] #btnInsertField img { filter: brightness(1.9); }
   #lblChanged { color:#e74c3c; font-size:0.8em; margin-left:6px; display:none; }
   #lblZoom { color:var(--dim); font-size:0.75em; margin-left:4px; display:none; }
 
