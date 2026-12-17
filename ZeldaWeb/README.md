@@ -10,7 +10,7 @@ that runs anywhere .NET 8 runs (Windows, Linux, macOS) and is used from any
 browser on your network — handy when the MC server lives on a different
 machine than the one you're sitting at.
 
-> Status: prototype (v0.2.0). Single-user debug tool — there is no
+> Status: prototype (v0.3.0). Single-user debug tool — there is no
 > authentication on the web UI itself.
 
 ## Features
@@ -22,6 +22,22 @@ machine than the one you're sitting at.
   path+name, case-insensitive; `!term` excludes, e.g.
   `HELPERS\TAG MUSIC;HELPERS\TAG MOVIES;!2024`). File counts load in parallel;
   *Fast start* skips them entirely for an instant playlist list.
+- **Expression tabs** — multiple named tabs like the Windows version's
+  `DraggableTabControl`: add (Ctrl+N), close (Ctrl+W), rename (F2), drag to
+  reorder. Tabs are remembered in the browser and survive reloads. A tab can
+  be **linked to a user-calculated MC field** (the `link_add` button, Ctrl+L,
+  requires MC v32.0.18+): *Save* (Ctrl+S) writes the expression back to the
+  field via `Library/CreateField` (with the same invalid-expression warning as
+  the Windows app), *Revert* reloads it from MC. Linked tabs show a 🔗 and the
+  "modified!" label appears for unevaluated changes.
+- **Toolbar** — the Windows `toolStrip1` ported item for item (same order,
+  icons embedded from `Zelda/Resources`, same tooltips): new/link/save/revert,
+  undo/redo (per-tab, Ctrl+Z / Ctrl+Y), insert field (searchable, optional
+  `,0` unformatted suffix), insert function (from the real `ELFunctionWiki`
+  data, category filter), function-help panel, bold/italic/underline with the
+  `<//x>` closing form, font and image insert dialogs (edit an existing tag in
+  place when the caret is inside one), rename, line-wrap toggle, whitespace
+  display, zoom, autorun pause/resume, run (F5).
 - **Expressions** — syntax-highlighted editor (fields, functions, numbers),
   Ctrl+Enter or auto-evaluate (configurable delay) against the selected file,
   optional API call timing.
@@ -39,10 +55,15 @@ machine than the one you're sitting at.
 
 ## Not ported (Windows-only concepts)
 
-- Scintilla editor extras: line numbers, safe mode, multi-tab rows, wrap
-  indent, tooltip-folder hover previews.
+- Scintilla editor extras: line numbers, safe mode, wrap indent,
+  tooltip-folder hover previews, the file datagrid (and its column selector).
 - Custom skin file editing (the built-in themes cover the common cases).
-- `Fast start` / `SaveState` behave as in the Windows app where applicable.
+- The function-help panel shows the wiki data (blurb, prototype, wiki link)
+  instead of embedding the full wiki page.
+- Browser-reserved shortcuts (Ctrl+N / Ctrl+W) can't always be intercepted;
+  the toolbar buttons always work.
+- Closing the last tab opens a fresh one (the Windows version allows an empty
+  tab strip).
 
 ## Build & run
 
@@ -69,18 +90,24 @@ dotnet publish ZeldaWeb/ZeldaWeb.csproj -c Release -r win-x64 --self-contained \
 
 | File | Purpose |
 |---|---|
-| `Program.cs` | Minimal API: connect/disconnect, fields, playlists, files, resolve, settings, image proxy |
+| `Program.cs` | Minimal API: connect/disconnect, fields, MC-field linking, function wiki, playlists, files, resolve, settings, image/icon serving |
 | `Settings.cs` | `WebSettings` + thread-safe `SettingsStore` (JSON persistence, unchanged-write skip) |
-| `UtilShim.cs` | The few `Util` helpers ZeldaWeb needs without the WinForms/Registry deps |
+| `UtilShim.cs` | The few `Util` helpers ZeldaWeb needs without the WinForms/Registry deps (`isSameExpression`, `StripComments`) |
 | `wwwroot/index.html` | The whole single-page UI (embedded into the binary at build time) |
 | `../Zelda/JRiver/*.cs` | Shared MCWS client, linked via the csproj (not copied) |
+| `../Zelda/ELanguage/ELConstants.cs`, `ELWiki.cs` | The function wiki data behind the insert-function dialog and help panel (no WinForms deps) |
+| `../Zelda/Resources/*.png` | Toolbar icons, embedded as resources and served via `/api/icon/{name}` |
 
 ## Endpoints
 
 | Route | Purpose |
 |---|---|
 | `POST /api/connect` · `GET /api/status` · `POST /api/disconnect` | MCWS connection lifecycle |
-| `GET /api/fields` | Library fields for the insert-field picker |
+| `GET /api/fields` | Library fields (name, display, type, description, expression) |
+| `GET /api/fieldexpr?name=<name>` | Current expression of one MC field (Revert) |
+| `POST /api/savefield` | Save an expression to a linked MC field (upsert + verify, like the Windows app) |
+| `GET /api/functions` | `ELFunctionWiki` data (name, blurb, category, prototype, wiki URL) |
+| `GET /api/icon/{name}` | Toolbar icon from the embedded `Zelda/Resources` PNGs |
 | `GET /api/playlists` | Playlist list (file counts in parallel unless Fast start) |
 | `GET /api/files?playlist=<id>` | Files in a playlist (remembers last playlist) |
 | `POST /api/resolve` | Evaluate an expression for a file key (times the call) |

@@ -101,8 +101,51 @@ app.MapGet("/api/fields", () =>
         if (api == null || !api.Connected) return NotConnected();
         var fields = api.GetFields();
         if (fields == null) return Results.Json(new { ok = false, error = "Failed to get fields" });
-        return Results.Json(new { ok = true, fields = fields.Select(f => new { name = f.Name, display = f.DisplayName, calculated = f.isCalculated }) });
+        // type/description/expression feed the toolbar's "link tab to MC field" dialog
+        // (user calculated fields = isCalculated && type contains "user", like ZeldaUI.btnLink_Click)
+        return Results.Json(new { ok = true, fields = fields.Select(f => new { name = f.Name, display = f.DisplayName, calculated = f.isCalculated, type = f.FieldType, description = f.Description, expression = f.Expression }) });
     }
+});
+
+// ---- MC field linking (toolbar: Link / Save / Revert) - mirrors ZeldaUI's btnSave/btnRevert/btnLink ----
+
+app.MapGet("/api/fieldexpr", (string name) =>
+{
+    lock (apiLock)
+    {
+        if (api == null || !api.Connected) return NotConnected();
+        var f = api.GetFields()?.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (f == null) return Results.Json(new { ok = false, error = $"Field not found: {name}" });
+        return Results.Json(new { ok = true, expression = f.Expression ?? "" });
+    }
+});
+
+app.MapPost("/api/savefield", (SaveFieldRequest req) =>
+{
+    lock (apiLock)
+    {
+        if (api == null || !api.Connected) return NotConnected();
+        if (api.ReadOnly) return Results.Json(new { ok = false, error = "MCWS in read-only mode" });
+        if (string.IsNullOrWhiteSpace(req.Name)) return Results.Json(new { ok = false, error = "Field name is required" });
+
+        // port of ZeldaUI.btnSave_Click: strip comments, upsert via Library/CreateField, verify by re-reading
+        var field = api.GetFields()?.FirstOrDefault(f => f.Name == req.Name) ?? new JRField(req.Name, req.Name);
+        field.Expression = Util.StripComments(req.Expression);
+        bool ok = api.CreateField(field);
+        var newField = api.GetFields()?.FirstOrDefault(f => f.Name == field.Name);
+        ok &= Util.isSameExpression(field.Expression, newField?.Expression);
+        return Results.Json(new { ok, saved = ok, expression = newField?.Expression ?? field.Expression });
+    }
+});
+
+// ---- EL function wiki data (InsertFunction dialog + function help panel) - static, no connection needed ----
+
+app.MapGet("/api/functions", () =>
+{
+    var functions = ELConstants.ELFunctionWiki
+        .Select(f => new { name = f.function, blurb = f.blurb, category = f.category.ToString(), prototype = f.prototype, wikiUrl = f.wikiUrl })
+        .ToList();
+    return Results.Json(new { ok = true, functions });
 });
 
 app.MapGet("/api/playlists", () =>
@@ -250,9 +293,23 @@ app.MapGet("/api/img", (string src) =>
     return Results.BadRequest(new { ok = false, error = $"Unsupported image source: {src}" });
 });
 
+// ---- toolbar icons: the PNGs from Zelda/Resources, embedded as "icons/<name>.png" ----
+
+app.MapGet("/api/icon/{name}", (string name) =>
+{
+    if (name.Length == 0 || name.Contains('.') || name.Contains('/') || name.Contains('\\'))
+        return Results.BadRequest(new { ok = false, error = "Bad icon name" });
+    using var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("icons/" + name + ".png");
+    if (s == null) return Results.NotFound(new { ok = false, error = $"Unknown icon: {name}" });
+    using var ms = new MemoryStream();
+    s.CopyTo(ms);
+    return Results.Bytes(ms.ToArray(), "image/png");
+});
+
 app.Run();
 
 static IResult NotConnected() => Results.Json(new { ok = false, error = "Not connected - connect to a JRiver server first" }, statusCode: 401);
 
 record ConnectRequest(string Server, string User, string Pass);
 record ResolveRequest(int Key, string Expression);
+record SaveFieldRequest(string Name, string Expression);

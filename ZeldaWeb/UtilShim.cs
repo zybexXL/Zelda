@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Web;
@@ -54,6 +55,30 @@ namespace Zelda
                 i++;
             }
             return ms.ToArray();
+        }
+
+        // --- ported verbatim from Zelda/Util/Util.cs (used by the MC field save/revert flow) ---
+
+        public static bool isSameExpression(string expression1, string expression2)
+        {
+            expression1 = StripComments(expression1).Replace("\r\n", "\n");
+            expression2 = StripComments(expression2).Replace("\r\n", "\n");
+
+            if (expression1.Contains("1]") || expression2.Contains("1]"))
+            {
+                expression1 = Regex.Replace(expression1, @"\[(.+?),\s?1]", "[$1]");
+                expression2 = Regex.Replace(expression2, @"\[(.+?),\s?1]", "[$1]");
+            }
+
+            return expression1.Trim() == expression2.Trim();
+        }
+
+        public static string StripComments(string expression)
+        {
+            expression = expression ?? "";
+            if (expression.Contains("##"))
+                return Regex.Replace(expression, @"^##.*$\r?\n?", "", RegexOptions.Multiline);
+            return expression;
         }
 
         internal static T JsonDeserialize<T>(string json)

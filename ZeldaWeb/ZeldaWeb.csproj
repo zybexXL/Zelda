@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>ZeldaWeb</AssemblyName>
     <RootNamespace>ZeldaWeb</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Description>Lean web expression debugger for JRiver Media Center - reuses Zelda's MCWS client</Description>
   </PropertyGroup>
 
@@ -18,11 +18,16 @@
     <Compile Include="../Zelda/JRiver/JRFile.cs" Link="JRiver/JRFile.cs" />
     <Compile Include="../Zelda/JRiver/JRPlaylist.cs" Link="JRiver/JRPlaylist.cs" />
     <Compile Include="../Zelda/Util/Logger.cs" Link="Util/Logger.cs" />
+    <!-- EL function wiki data (InsertFunction list + function help panel); both files are dependency-free -->
+    <Compile Include="../Zelda/ELanguage/ELConstants.cs" Link="ELanguage/ELConstants.cs" />
+    <Compile Include="../Zelda/ELanguage/ELWiki.cs" Link="ELanguage/ELWiki.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Embed the UI so the published app is a true single file -->
     <EmbeddedResource Include="wwwroot/index.html" LogicalName="index.html" />
+    <!-- Toolbar icons, shared with the Windows version (served via /api/icon/<name>) -->
+    <EmbeddedResource Include="../Zelda/Resources/*.png" LogicalName="icons/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>
