@@ -23,6 +23,9 @@ namespace ZeldaWeb
         public bool AutoEvaluate { get; set; } = false;
         public int EvaluateDelay { get; set; } = 500;
         public bool ReplaceTabs { get; set; } = true;
+        // Mirrors Windows Settings.SafeMode: block automatic evaluation of expressions
+        // containing SetField()/ShellRun() so typing one can't write to the MC database.
+        public bool SafeMode { get; set; } = true;
 
         // server-remembered session state (not user-editable in the dialog)
         public string LastExpression { get; set; } = null;

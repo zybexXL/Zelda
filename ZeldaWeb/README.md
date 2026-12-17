@@ -41,6 +41,14 @@ machine than the one you're sitting at.
 - **Expressions** — syntax-highlighted editor (fields, functions, numbers),
   Ctrl+Enter or auto-evaluate (configurable delay) against the selected file,
   optional API call timing.
+- **Safe Mode** (on by default, like the Windows `Settings.SafeMode`) —
+  expressions containing `SetField(` or `ShellRun(` (comments stripped,
+  case-insensitive — a port of `ExpressionTab.isUnsafeExpression()`) are never
+  evaluated automatically, so typing one can't write to your MC database by
+  accident. The auto-run button disables itself with an explanatory tooltip and
+  the result pane shows `*** Safe Mode *** Press F5 for manual evaluation`.
+  F5/Resolve still runs the expression deliberately (`Evaluate(forced:true)`),
+  and the Preferences → Editor checkbox turns the guard off entirely.
 - **Rendered output** — results are rendered as HTML, including images:
   local file paths, `tooltip:<name>` paths (served from the configured
   *Tooltip folder*), and MCWS URLs (album art etc.) proxied through the
@@ -59,8 +67,8 @@ machine than the one you're sitting at.
 
 ## Not ported (Windows-only concepts)
 
-- Scintilla editor extras: line numbers, safe mode, wrap indent,
-  tooltip-folder hover previews, the file datagrid (and its column selector).
+- Scintilla editor extras: line numbers, wrap indent, tooltip-folder hover
+  previews, the file datagrid (and its column selector).
 - Custom skin file editing (the built-in themes cover the common cases).
 - The function-help panel shows the wiki data (blurb, prototype, wiki link)
   instead of embedding the full wiki page.

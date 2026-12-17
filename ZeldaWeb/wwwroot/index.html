@@ -274,7 +274,8 @@
       <label><input type="checkbox" id="setAutoEval"> Auto-evaluate while typing</label>
       <label>Evaluation delay: <input type="range" id="setDelay" min="100" max="3000" step="100"> <span id="setDelayLbl">500 ms</span></label>
       <label><input type="checkbox" id="setTabs"> Insert spaces instead of Tab</label>
-      <div class="hint">Not available in the web version: wrap indent, line numbers, safe mode, the file datagrid (and its column selector).</div>
+      <label><input type="checkbox" id="setSafeMode"> ShellRun/SetField safe mode</label>
+      <div class="hint">Safe mode blocks automatic evaluation of expressions containing SetField()/ShellRun(), so typing one can't write to your MC database by accident - run one deliberately with F5/Resolve. Not available in the web version: wrap indent, line numbers, the file datagrid (and its column selector).</div>
     </fieldset>
     <div class="actions">
       <button id="btnCancelSettings" class="secondary">Cancel</button>
@@ -286,7 +287,7 @@
 <script>
 const $ = id => document.getElementById(id);
 let currentKey = null, currentName = "";
-let settings = { Theme:"Auto", FastStart:false, ShowAPICallTime:true, SaveExpressions:true, ReloadPlaylist:true, PlaylistFilter:null, AutoEvaluate:false, EvaluateDelay:500, ReplaceTabs:true };
+let settings = { Theme:"Auto", FastStart:false, ShowAPICallTime:true, SaveExpressions:true, ReloadPlaylist:true, PlaylistFilter:null, AutoEvaluate:false, EvaluateDelay:500, ReplaceTabs:true, SafeMode:true };
 let playlistsCache = [];
 let pickEpoch = 0; // bumped on every user selection; guards the auto-restore race
 
@@ -311,6 +312,7 @@ function fromServer(s) {
     AutoEvaluate: s.autoEvaluate,
     EvaluateDelay: s.evaluateDelay ?? 500,
     ReplaceTabs: s.replaceTabs,
+    SafeMode: s.safeMode ?? true,
     LastExpression: s.lastExpression ?? null,
     LastPlaylistId: s.lastPlaylistId ?? 0
   };
@@ -331,6 +333,7 @@ function openSettings() {
   $("setDelay").value = settings.EvaluateDelay;
   $("setDelayLbl").textContent = settings.EvaluateDelay + " ms";
   $("setTabs").checked = settings.ReplaceTabs;
+  $("setSafeMode").checked = settings.SafeMode;
   $("overlay").classList.add("show");
 }
 $("setDelay").oninput = e => $("setDelayLbl").textContent = e.target.value + " ms";
@@ -347,6 +350,7 @@ $("btnSaveSettings").onclick = async () => {
     AutoEvaluate: $("setAutoEval").checked,
     EvaluateDelay: parseInt($("setDelay").value, 10),
     ReplaceTabs: $("setTabs").checked,
+    SafeMode: $("setSafeMode").checked,
     LastExpression: settings.LastExpression,
     LastPlaylistId: settings.LastPlaylistId
   };
@@ -676,6 +680,17 @@ let evalTimer = null;
 
 function escHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
+// Port of ExpressionTab.isUnsafeExpression() (Zelda/GUI/ExpressionTab.cs:160):
+// strip ## comments (Util.StripComments), then look for SetField( / ShellRun( -
+// expressions that can write to the MC database. With SafeMode on, these are
+// never evaluated automatically; only an explicit F5/Resolve may run them.
+function stripComments(expr) {
+  expr = expr || "";
+  if (expr.indexOf("##") !== -1) return expr.replace(/^##.*$\r?\n?/gm, "");
+  return expr;
+}
+function isUnsafeExpr(expr) { return /setField\(|shellRun\(/i.test(stripComments(expr)); }
+
 // simple Zelda-expression tokenizer for the highlight overlay
 function highlightExpr(src) {
   const ws = ui.ws;   // "show whitespace": mark spaces/tabs like Scintilla's ViewWhitespace
@@ -723,7 +738,12 @@ $("expr").addEventListener("scroll", () => { $("exprHl").scrollTop = $("expr").s
   grip.addEventListener("dblclick", () => { wrap.style.height = ""; });
 })();
 
-function effectiveAuto() { return window._connected && settings.AutoEvaluate && !paused; }
+function effectiveAuto() {
+  const t = active();
+  // SafeMode blocks auto-run of unsafe expressions, like ZeldaUI.setAutorun() disabling the button
+  const blocked = !!(t && settings.SafeMode && isUnsafeExpr(t.expr));
+  return window._connected && settings.AutoEvaluate && !paused && !blocked;
+}
 function scheduleAutoEvaluate() {
   if (!effectiveAuto()) return;
   clearTimeout(evalTimer);
@@ -780,9 +800,19 @@ $("expr").addEventListener("keydown", e => {
 });
 
 // ---------- resolve ----------
-async function resolve() {
+async function resolve(forced) {
   const t = active();
   if (!t) return;
+  // Port of ExpressionTab.Evaluate(bool forced) (Zelda/GUI/ExpressionTab.cs:417):
+  // SafeMode blocks non-forced evaluation of SetField()/ShellRun() expressions;
+  // F5/Resolve passes forced=true so a deliberate run still works.
+  if (!forced && settings.SafeMode && isUnsafeExpr(t.expr)) {
+    if (!t.resultHtml) {
+      t.resultHtml = "<pre>*** Safe Mode ***\n\nPress F5 for manual evaluation</pre>";
+      renderResult();
+    }
+    return;
+  }
   if (currentKey == null) { setStatus("select a file first", false); return; }
   stashCaret();
   const r = await post("/api/resolve", { key: currentKey, expression: t.expr });
@@ -796,7 +826,7 @@ async function resolve() {
 }
 
 function renderResult() { $("result").innerHTML = rewriteImgs((active() || {}).resultHtml || ""); }
-$("btnResolve").onclick = () => resolve();
+$("btnResolve").onclick = () => resolve(true);
 
 // Rewrite <img src> to go through the server's /api/img proxy: local file paths and
 // MCWS URLs (which need Basic auth) aren't loadable directly from the browser.
@@ -856,7 +886,7 @@ const TOOLBAR = [
   { id:"lblZoom" },
   { sep:true },
   { id:"btnAutorun", icon:"autoplayON32Red", title:"Auto-run: pause/resume evaluation", run:togglePause },
-  { id:"btnRun", icon:"Play32", title:"Evaluate now (F5)", run:() => resolve() },
+  { id:"btnRun", icon:"Play32", title:"Evaluate now (F5)", run:() => resolve(true) },
   { id:"lblChanged" }
 ];
 
@@ -909,8 +939,15 @@ function updateToolbarState() {
 
   btnEls.btnWrap?.classList.toggle("on", ui.wrap);
   btnEls.btnWhitespace?.classList.toggle("on", ui.ws);
-  if (btnEls.btnAutorun)
+  if (btnEls.btnAutorun) {
+    // SafeMode disables the auto-run button for unsafe expressions (ZeldaUI.setAutorun())
+    const unsafeBlocked = !!(t && settings.SafeMode && isUnsafeExpr(t.expr));
+    btnEls.btnAutorun.disabled = unsafeBlocked;
+    btnEls.btnAutorun.title = unsafeBlocked
+      ? "*** UNSAFE EXPRESSION - contains ShellRun() or SetField() ***\nExecute manually (F5) or disable Safe Mode to allow continuous execution"
+      : "Auto-run: pause/resume evaluation";
     btnEls.btnAutorun.querySelector("img").src = "/api/icon/" + (paused ? "autoplayOFF32Red" : "autoplayON32Red");
+  }
 
   // "modified!" - like ZeldaUI: (paused || autorun off) && there are unevaluated changes
   $("lblChanged").style.display = (!effectiveAuto() && t && t.expr !== t.resolvedExpr) ? "inline" : "none";
@@ -1237,7 +1274,7 @@ document.addEventListener("keydown", e => {
   if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); saveField(); return; }
   if (ctrl && e.key.toLowerCase() === "l" && !inField) { e.preventDefault(); openLinkDlg(); return; }
   if (e.key === "F2" && !inField) { e.preventDefault(); renameActive(); return; }
-  if (e.key === "F5" && !inField) { e.preventDefault(); resolve(); return; }
+  if (e.key === "F5" && !inField) { e.preventDefault(); resolve(true); return; }
   if (ctrl && !e.shiftKey && e.key.toLowerCase() === "z" && !inField) { e.preventDefault(); undo(); return; }
   if (ctrl && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z")) && !inField) { e.preventDefault(); redo(); return; }
 });
