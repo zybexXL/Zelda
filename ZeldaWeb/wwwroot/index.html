@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZeldaWeb - JRiver expression debugger</title>
+<link rel="stylesheet" href="css/zeldaweb.css">
+</head>
+<body>
+<header>
+  <input id="server" placeholder="Server (host:port)" size="22">
+  <input id="user" placeholder="User" size="10">
+  <input id="pass" type="password" placeholder="Password" size="10">
+  <button id="btnConnect">Connect</button>
+  <button id="btnDisconnect" class="secondary">Disconnect</button>
+  <button id="btnSettings" class="secondary" title="Preferences">&#9881; Settings</button>
+  <span id="status">not connected</span>
+</header>
+<main>
+  <div id="left">
+    <div class="row">
+      <select id="playlists"><option value="">-- select playlist --</option></select>
+      <button id="btnPlaylists" class="secondary" title="Reload playlists">&#8635;</button>
+    </div>
+    <input id="search" placeholder="Filter files...">
+    <div id="filelist"></div>
+  </div>
+  <div id="right">
+    <div id="tabbar">
+      <div id="tabs"></div>
+      <button id="tabAdd" title="New tab (Ctrl+N)">+</button>
+    </div>
+    <div id="toolbar"></div>
+    <div id="editorWrap">
+      <pre id="exprHl" aria-hidden="true"></pre>
+      <textarea id="expr" placeholder="Expression, e.g. [Field[Name]]" spellcheck="false"></textarea>
+    </div>
+    <div id="editorGrip" title="Drag to resize the expression editor (double-click to reset)"></div>
+    <div id="fnPanel" hidden>
+      <div class="fnhead">
+        <b id="fnName"></b><span id="fnCat" class="dim"></span>
+        <a id="fnWiki" class="dim" target="_blank" rel="noopener">wiki &#8599;</a>
+        <span class="grow"></span>
+        <button id="fnClose" class="secondary tiny" title="Close function help">&#215;</button>
+      </div>
+      <div id="fnBody"></div>
+    </div>
+    <div class="row">
+      <button id="btnResolve">Resolve</button>
+      <span id="fileinfo" class="dim">no file selected</span>
+    </div>
+    <div id="result"></div>
+  </div>
+</main>
+
+<!-- Insert field (port of the InsertField dialog: searchable display-name list + unformatted option) -->
+<div class="modal" id="mField"><div class="box">
+  <h3>Insert field</h3>
+  <input type="text" id="mFieldSearch" placeholder="Search fields...">
+  <div class="mlist" id="mFieldList"></div>
+  <label class="mrow"><input type="checkbox" id="mFieldUnform"> unformatted <span class="dim">(appends ,0 to the field reference)</span></label>
+  <div class="actions"><button class="secondary" data-close>Cancel</button></div>
+</div></div>
+
+<!-- Insert function (port of the InsertFunction dialog: ELFunctionWiki data + category filter) -->
+<div class="modal" id="mFunc"><div class="box">
+  <h3>Insert function</h3>
+  <div class="mrow">
+    <input type="text" id="mFuncSearch" placeholder="Search functions..." style="flex:1">
+    <select id="mFuncCat"></select>
+  </div>
+  <div class="mlist" id="mFuncList"></div>
+  <div class="actions"><button class="secondary" data-close>Cancel</button></div>
+</div></div>
+
+<!-- Font (port of the InsertFont dialog -> ELFont.ToExpression) -->
+<div class="modal" id="mFont"><div class="box" style="width:400px">
+  <h3>Font</h3>
+  <div class="mrow"><label style="width:140px"><input type="checkbox" id="mFontChk"> Font family:</label><input type="text" id="mFontFace" value="Segoe UI" style="flex:1"></div>
+  <div class="mrow"><label style="width:140px"><input type="checkbox" id="mSizeChk"> Size (%):</label><input type="number" id="mFontSize" value="100" style="width:90px"></div>
+  <div class="mrow"><label style="width:140px"><input type="checkbox" id="mAlphaChk"> Alpha:</label><input type="number" id="mFontAlpha" value="100" style="width:90px"></div>
+  <div class="mrow"><label style="width:140px"><input type="checkbox" id="mColorChk"> Color:</label><input type="color" id="mFontColor" value="#0000ff"></div>
+  <div class="mrow"><label style="width:140px"><input type="checkbox" id="mBgChk"> Background:</label><input type="color" id="mFontBg" value="#000000"></div>
+  <div class="dim">If the caret is inside an existing &lt;font&gt; tag, the tag is replaced.</div>
+  <div class="actions"><button class="secondary" data-close>Cancel</button><button id="mFontOk">OK</button></div>
+</div></div>
+
+<!-- Image (port of the InsertImg dialog -> ELImg.ToExpression) -->
+<div class="modal" id="mImg"><div class="box" style="width:440px">
+  <h3>Image</h3>
+  <div class="mrow"><label style="width:110px">Path:</label><input type="text" id="mImgPath" style="flex:1" placeholder="C:\... \\server\share\... or tooltip:name"></div>
+  <div class="mrow">
+    <label><input type="checkbox" id="mImgWChk"> Width:</label><input type="number" id="mImgW" value="100" style="width:80px">
+    <label><input type="checkbox" id="mImgHChk"> Height:</label><input type="number" id="mImgH" value="100" style="width:80px">
+  </div>
+  <div class="mrow">
+    <label><input type="checkbox" id="mImgVChk"> Vertical align:</label>
+    <select id="mImgV"><option>middle</option><option>top</option><option>bottom</option></select>
+  </div>
+  <div class="dim">tooltip:&lt;name&gt; loads &lt;Tooltip folder&gt;\&lt;name&gt;.png (configured in Settings).</div>
+  <div class="actions"><button class="secondary" data-close>Cancel</button><button id="mImgOk">OK</button></div>
+</div></div>
+
+<!-- Link tab to MC field (port of btnLink_Click's user-calculated-field list) -->
+<div class="modal" id="mLink"><div class="box">
+  <h3>New tab linked to an MC field</h3>
+  <div class="dim">User-defined calculated fields (requires MC v32.0.18+). Save writes the expression back to the field, Revert reloads it.</div>
+  <div class="mlist" id="mLinkList"></div>
+  <div class="actions"><button class="secondary" data-close>Cancel</button></div>
+</div></div>
+
+<div id="overlay">
+  <div id="dlg">
+    <h2>Preferences</h2>
+    <fieldset>
+      <legend>Theme</legend>
+      <label><input type="radio" name="setTheme" value="Auto"> Auto (follow OS)</label>
+      <label><input type="radio" name="setTheme" value="Light"> Light</label>
+      <label><input type="radio" name="setTheme" value="Dark"> Dark</label>
+      <div class="hint">Colors follow the Windows version's Light/Dark skins (Constants.cs). Custom skin-file editing is not available here.</div>
+    </fieldset>
+    <fieldset>
+      <legend>Application</legend>
+      <label><input type="checkbox" id="setFastStart"> Fast start (skip playlist file counts)</label>
+      <label>Tooltip folder: <input type="text" id="setTooltipDir" placeholder="folder for tooltip: image sources"></label>
+      <label><input type="checkbox" id="setApiTime"> Show API call times</label>
+      <label><input type="checkbox" id="setSaveExpr"> Auto-save expression (server-side)</label>
+      <label><input type="checkbox" id="setReloadPl"> Reload last playlist on startup</label>
+      <label>Playlist filter: <input type="text" id="setPlFilter" placeholder="e.g. HELPERS\TAG MUSIC"></label>
+      <div class="hint">Semicolon-separated terms on the playlist path+name (case-insensitive): a playlist must match at least one plain term; terms starting with "!" exclude. E.g. <code>HELPERS\TAG MUSIC;HELPERS\TAG MOVIES;!2024</code></div>
+    </fieldset>
+    <fieldset>
+      <legend>Editor</legend>
+      <label><input type="checkbox" id="setAutoEval"> Auto-evaluate while typing</label>
+      <label>Evaluation delay: <input type="range" id="setDelay" min="100" max="3000" step="100"> <span id="setDelayLbl">500 ms</span></label>
+      <label><input type="checkbox" id="setTabs"> Insert spaces instead of Tab</label>
+      <label><input type="checkbox" id="setSafeMode"> ShellRun/SetField safe mode</label>
+      <div class="hint">Safe mode blocks automatic evaluation of expressions containing SetField()/ShellRun(), so typing one can't write to your MC database by accident - run one deliberately with F5/Resolve. Not available in the web version: wrap indent, line numbers, the file datagrid (and its column selector).</div>
+    </fieldset>
+    <div class="actions">
+      <button id="btnCancelSettings" class="secondary">Cancel</button>
+      <button id="btnSaveSettings">SAVE</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/zeldaweb.js"></script>
+</body>
+</html>
