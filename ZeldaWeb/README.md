@@ -10,7 +10,7 @@ that runs anywhere .NET 8 runs (Windows, Linux, macOS) and is used from any
 browser on your network — handy when the MC server lives on a different
 machine than the one you're sitting at.
 
-> Status: prototype (v0.3.0). Single-user debug tool — there is no
+> Status: prototype (v0.4.2). Single-user debug tool — there is no
 > authentication on the web UI itself.
 
 ## Features
@@ -33,7 +33,10 @@ machine than the one you're sitting at.
   owner-drawn tab headers, linked tabs are colored by save state: **green**
   when the expression matches what MC has, **red** when it was changed but not
   saved yet (the comparison is a port of `Util.isSameExpression`, so comment
-  lines and the `[Field, 1]` unformatted flag don't count as changes).
+  lines and the `[Field, 1]` unformatted flag don't count as changes). Because
+  the comparison trims both sides like the Windows `Trim()`, a space or Enter
+  typed at the *end* of the expression does not turn the tab red — trailing
+  whitespace is not a change, in either app.
 - **Toolbar** — the Windows `toolStrip1` ported item for item (same order,
   icons embedded from `Zelda/Resources`, same tooltips): new/link/save/revert,
   undo/redo (per-tab, Ctrl+Z / Ctrl+Y), insert field (searchable, optional
@@ -102,6 +105,23 @@ dotnet publish ZeldaWeb/ZeldaWeb.csproj -c Release -r win-x64 --self-contained \
   -p:PublishSingleFile=true -o out/win-x64
 ```
 
+## Tests
+
+The pure expression logic embedded in `wwwroot/index.html` (comment stripping,
+unsafe-expression detection, saved-state comparison) has unit tests that
+extract the functions straight from the shipped HTML, so they always test the
+real code:
+
+```sh
+cd ZeldaWeb
+node tests/js-logic.test.js
+```
+
+The tests cover the Windows-faithful edge cases: whole-line `##` comments only
+(a mid-line `##` is not a comment), the unanchored `SetField(` regex
+(`ListSetField(` is flagged, as in C#), `[Field, 1]` normalization, and
+`Trim()` semantics (a trailing space or Enter does not count as a change).
+
 ## Layout
 
 | File | Purpose |
@@ -110,6 +130,7 @@ dotnet publish ZeldaWeb/ZeldaWeb.csproj -c Release -r win-x64 --self-contained \
 | `Settings.cs` | `WebSettings` + thread-safe `SettingsStore` (JSON persistence, unchanged-write skip) |
 | `UtilShim.cs` | The few `Util` helpers ZeldaWeb needs without the WinForms/Registry deps (`isSameExpression`, `StripComments`) |
 | `wwwroot/index.html` | The whole single-page UI (embedded into the binary at build time) |
+| `tests/js-logic.test.js` | Node unit tests for the pure logic embedded in `index.html` (`node tests/js-logic.test.js`) |
 | `../Zelda/JRiver/*.cs` | Shared MCWS client, linked via the csproj (not copied) |
 | `../Zelda/ELanguage/ELConstants.cs`, `ELWiki.cs` | The function wiki data behind the insert-function dialog and help panel (no WinForms deps) |
 | `../Zelda/Resources/*.png` | Toolbar icons, embedded as resources and served via `/api/icon/{name}` |
