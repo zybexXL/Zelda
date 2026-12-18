@@ -538,7 +538,9 @@ async function resolve(forced) {
   // F5/Resolve passes forced=true so a deliberate run still works.
   if (!forced && settings.SafeMode && isUnsafeExpr(t.expr)) {
     if (!t.resultHtml) {
-      t.resultHtml = "<pre>*** Safe Mode ***\n\nPress F5 for manual evaluation</pre>";
+      // Same raw text as Windows (ExpressionTab.cs:427); renderResult()'s
+      // \n -> <br> conversion (the getHTML port) turns it into line breaks.
+      t.resultHtml = "\r\n*** Safe Mode ***\r\n\r\nPress F5 for manual evaluation";
       renderResult();
     }
     return;
@@ -555,7 +557,90 @@ async function resolve(forced) {
   saveTabsSoon();
 }
 
-function renderResult() { $("result").innerHTML = rewriteImgs((active() || {}).resultHtml || ""); }
+// ---------- result rendering: port of ZeldaUI.getHTML() ----------
+// Windows renders the resolved result through ZeldaUI.getHTML
+// (Zelda/GUI/ZeldaUI.cs:649): fixWhitespace -> \n -> <br> -> fixFont -> fixImg.
+// The \n -> <br> step is what preserves newlines; without it the browser
+// collapses them into spaces ("spaces instead of enters").
+
+function fixEntities(text) {
+  // Port of ZeldaUI.fixEntities (ZeldaUI.cs:636): protect double spaces and
+  // escape stray angle brackets in text outside formatting tags.
+  text = text.replace(/  /g, "&nbsp;&nbsp;");
+  text = text.replace(/</g, "&lt;");
+  text = text.replace(/>/g, "&gt;");
+  return text;
+}
+
+function fixWhitespace(text) {
+  // Port of ZeldaUI.fixWhitespace (ZeldaUI.cs:617): run fixEntities over
+  // everything except the formatting tags JRiver emits (font|img|b|i|u|br),
+  // which pass through untouched.
+  const r1 = /<\/?(?:font|img|b|i|u|br)(?:>|\s[\s\S]*?>)/gi;
+  let sb = "", pos = 0, m;
+  while ((m = r1.exec(text)) !== null) {
+    sb += fixEntities(text.slice(pos, m.index));
+    sb += m[0];
+    pos = m.index + m[0].length;
+  }
+  return sb + fixEntities(text.slice(pos));
+}
+
+function parseColor(color) {
+  // Port of ELFont.ParseColor (ELanguage/ELFont.cs:78): left-pad to 6 hex
+  // digits (NOT CSS shorthand expansion - JRiver uses zero-padding), then
+  // split into R/G/B. Throws on invalid input, like Color.FromArgb does.
+  const hex = "0123456789abcdef";
+  color = color.padStart(6, "0").toLowerCase();
+  const r = hex.indexOf(color[0]) * 16 + hex.indexOf(color[1]);
+  const g = hex.indexOf(color[2]) * 16 + hex.indexOf(color[3]);
+  const b = hex.indexOf(color[4]) * 16 + hex.indexOf(color[5]);
+  if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
+    throw new Error("invalid color: " + color);
+  const hx = n => n.toString(16).padStart(2, "0").toUpperCase();
+  return "#" + hx(r) + hx(g) + hx(b);
+}
+
+function elFontToHTML(tag) {
+  // Port of ELFont.Parse + ToHTML (ELanguage/ELFont.cs:26,54):
+  // <font face= size= alpha= color= bgcolor=> -> <span style="...">.
+  let style = '<span style="';
+  let m;
+  if ((m = /\bface\s*=\s*"?([\w\s]+)"?/i.exec(tag))) style += ` font-family: '${m[1]}';`;
+  if ((m = /\bsize\s*=\s*"?(\d+)%?"?/i.exec(tag))) style += ` font-size: ${parseInt(m[1], 10)}%;`;
+  if ((m = /\balpha\s*=\s*"?(\d+)%?"?/i.exec(tag))) style += ` opacity: ${(parseInt(m[1], 10) / 100).toFixed(1)};`;
+  if ((m = /\bcolor\s*=\s*"?#?([a-f0-9]+)"?/i.exec(tag))) style += ` color: ${parseColor(m[1])};`;
+  if ((m = /\bbgcolor\s*=\s*"?#?([a-f0-9]+)"?/i.exec(tag))) style += ` background-color: ${parseColor(m[1])};`;
+  return style + '">';
+}
+
+function fixFont(text) {
+  // Port of ZeldaUI.fixFont (ZeldaUI.cs:571): <font> -> <span> via ELFont.
+  // Note the Windows original replaces only the lowercase </font> (ordinal
+  // Replace) while the opening-tag scan is case-insensitive; kept as-is.
+  try {
+    text = text.replace(/<\/font>/g, "</span>");
+    const re = /<font(.+?)>/gi;
+    let m, pos = 0;
+    while ((m = re.exec(text)) !== null) {
+      const html = elFontToHTML(m[0]);
+      text = text.slice(0, m.index) + html + text.slice(m.index + m[0].length);
+      pos = m.index + html.length;
+      re.lastIndex = pos;
+    }
+  } catch { /* like Windows: keep whatever was converted so far */ }
+  return text;
+}
+
+function renderResult() {
+  // Port of the ZeldaUI.getHTML() pipeline (ZeldaUI.cs:649), minus the
+  // document/CSS wrapper: fixWhitespace -> \n -> <br> -> fixFont -> fixImg.
+  let html = (active() || {}).resultHtml || "";
+  html = fixWhitespace(html);
+  html = html.replace(/\n/g, "<br>\n");
+  html = fixFont(html);
+  $("result").innerHTML = rewriteImgs(html);
+}
 $("btnResolve").onclick = () => resolve(true);
 
 // Rewrite <img src> to go through the server's /api/img proxy: local file paths and

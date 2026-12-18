@@ -10,7 +10,7 @@ that runs anywhere .NET 8 runs (Windows, Linux, macOS) and is used from any
 browser on your network — handy when the MC server lives on a different
 machine than the one you're sitting at.
 
-> Status: prototype (v0.4.4). Single-user debug tool — there is no
+> Status: prototype (v0.4.5). Single-user debug tool — there is no
 > authentication on the web UI itself.
 
 ## Features
@@ -60,7 +60,10 @@ machine than the one you're sitting at.
   local file paths, `tooltip:<name>` paths (served from the configured
   *Tooltip folder*), and MCWS URLs (album art etc.) proxied through the
   authenticated connection. Zelda's `size="WxH"` syntax is normalized to
-  `width`/`height`.
+  `width`/`height`. The full Windows `getHTML()` pipeline is ported
+  (`fixWhitespace`, newline → `<br>`, `fixFont` via a port of `ELFont`), so
+  newlines in resolved output render as line breaks, exactly like the
+  Windows result pane.
 - **Themes** — Auto / Light / Dark, with the same palettes as the Windows
   app's skins; *Auto* follows the OS `prefers-color-scheme`. In dark mode the
   toolbar icons that are dark glyphs (black or `#2A2B2C`, plus the dark-red
@@ -108,9 +111,9 @@ dotnet publish ZeldaWeb/ZeldaWeb.csproj -c Release -r win-x64 --self-contained \
 ## Tests
 
 The pure expression logic in `wwwroot/js/zeldaweb.js` (comment stripping,
-unsafe-expression detection, saved-state comparison) has unit tests that
-extract the functions straight from the shipped script, so they always test
-the real code:
+unsafe-expression detection, saved-state comparison, result-rendering
+whitespace/font fixes) has unit tests that extract the functions straight
+from the shipped script, so they always test the real code:
 
 ```sh
 cd ZeldaWeb
@@ -119,8 +122,10 @@ node tests/js-logic.test.js
 
 The tests cover the Windows-faithful edge cases: whole-line `##` comments only
 (a mid-line `##` is not a comment), the unanchored `SetField(` regex
-(`ListSetField(` is flagged, as in C#), `[Field, 1]` normalization, and
-`Trim()` semantics (a trailing space or Enter does not count as a change).
+(`ListSetField(` is flagged, as in C#), `[Field, 1]` normalization, `Trim()`
+semantics (a trailing space or Enter does not count as a change), and the
+`getHTML()` render pipeline (`\n` → `<br>`, `ELFont.ParseColor` zero-padding,
+the case-sensitive `</font>` replacement).
 
 ## Layout
 
