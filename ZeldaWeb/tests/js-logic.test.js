@@ -36,6 +36,11 @@ function extractFn(name) {
 eval(extractFn("stripComments"));
 eval(extractFn("isUnsafeExpr"));
 eval(extractFn("isSameExpr"));
+eval(extractFn("fixEntities"));
+eval(extractFn("fixWhitespace"));
+eval(extractFn("parseColor"));
+eval(extractFn("elFontToHTML"));
+eval(extractFn("fixFont"));
 
 let pass = 0, fail = 0;
 function check(desc, got, want) {
@@ -102,6 +107,47 @@ check("diff: order matters", isSameExpr("[A]\n[B]", "[B]\n[A]"), false);
 check("diff: mid-line ## is NOT a comment", isSameExpr("[A] ## x", "[A]"), false);
 check("same: empty", isSameExpr("", ""), true);
 check("same: null-safe", isSameExpr(null, ""), true);
+
+// ---------------------------------------------------------------------------
+// Result rendering pipeline - port of ZeldaUI.getHTML()
+// (Zelda/GUI/ZeldaUI.cs:649): fixWhitespace -> \n -> <br> -> fixFont -> fixImg
+// (fixImg = rewriteImgs, DOM-bound, verified manually). The \n -> <br> step is
+// what preserves newlines: without it the browser collapses them and
+// "[name]\n\n[name]" renders on one line (the reported bug).
+// ---------------------------------------------------------------------------
+check("entities: double space -> nbsp", fixEntities("a  b"), "a&nbsp;&nbsp;b");
+check("entities: triple space", fixEntities("a   b"), "a&nbsp;&nbsp; b");
+check("entities: stray brackets escaped", fixEntities("a < b > c"), "a &lt; b &gt; c");
+check("entities: plain text untouched", fixEntities("abc"), "abc");
+
+check("whitespace: b tag preserved", fixWhitespace("<b>bold</b>"), "<b>bold</b>");
+check("whitespace: font tag with attrs preserved", fixWhitespace('<font color="#ff0000">x</font>'), '<font color="#ff0000">x</font>');
+check("whitespace: img tag preserved", fixWhitespace('<img src="a.png" size="10x20">'), '<img src="a.png" size="10x20">');
+check("whitespace: br preserved", fixWhitespace("a<br>b"), "a<br>b");
+check("whitespace: stray bracket outside tags escaped", fixWhitespace("a < b"), "a &lt; b");
+check("whitespace: unlisted tag escaped", fixWhitespace("<a href=x>y</a>"), "&lt;a href=x&gt;y&lt;/a&gt;");
+
+check("color: 6-digit", parseColor("FF0000"), "#FF0000");
+check("color: left-padded like ELFont (not CSS shorthand)", parseColor("F00"), "#000F00");
+check("color: invalid throws (like Color.FromArgb)", (function () { try { parseColor("zzzzzz"); return false; } catch (e) { return true; } })(), true);
+
+check("font: color attr", elFontToHTML('<font color="#FF0000">'), '<span style=" color: #FF0000;">');
+check("font: size attr", elFontToHTML("<font size=150>"), '<span style=" font-size: 150%;">');
+check("font: alpha attr", elFontToHTML("<font alpha=50%>"), '<span style=" opacity: 0.5;">');
+check("font: face attr", elFontToHTML('<font face="Arial">'), "<span style=\" font-family: 'Arial';\">");
+check("font: no attrs -> empty style", elFontToHTML("<font>"), '<span style="">');
+
+check("fixFont: lowercase closing tag", fixFont("x</font>y"), "x</span>y");
+check("fixFont: uppercase closing tag untouched (Windows ordinal Replace)", fixFont("x</FONT>y"), "x</FONT>y");
+check("fixFont: opening tag converted", fixFont("<font size=150>big</font>"), '<span style=" font-size: 150%;">big</span>');
+
+// The reported bug: "[name]\n\n[name]" must render with line breaks, not spaces.
+function renderPipeline(html) {
+  return fixFont(fixWhitespace(html).replace(/\n/g, "<br>\n"));
+}
+check("pipeline: newlines become <br>", renderPipeline("[name]\n\n[name]"), "[name]<br>\n<br>\n[name]");
+check("pipeline: safe-mode placeholder text", renderPipeline("*** Safe Mode ***\r\n\r\nPress F5 for manual evaluation"), "*** Safe Mode ***\r<br>\n\r<br>\nPress F5 for manual evaluation");
+check("pipeline: font tag converted after <br> insert", renderPipeline('<font color="#FF0000">x</font>\n[y]'), '<span style=" color: #FF0000;">x</span><br>\n[y]');
 
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);
